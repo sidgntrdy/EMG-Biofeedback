@@ -1,0 +1,25 @@
+Sample rate from emg_3Channel_Insight_B.csv
+==================================================
+  Samples:        7,535
+  Duration:       25.617 s
+  Mean Δt:        3.4002 ms
+  Sample rate:    294.10 Hz
+
+Interval statistics (ms):
+  Min:            0.2811
+  Max:            19.6319
+  Median:         1.5588
+  Std:            3.6576
+
+LED update rate
+==================================================
+  LED updates:    1,507
+  Span:           25.602 s
+  Mean Δt:        16.9998 ms
+  Update rate:    58.82 Hz
+
+LED interval statistics (ms):
+  Min:            7.5741
+  Max:            26.3960
+  Median:         16.9961
+  Std:            0.4619

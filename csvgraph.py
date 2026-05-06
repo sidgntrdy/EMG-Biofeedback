@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 
 # 1. Load the data
 # Make sure the filename matches what you saved earlier
-filename = 'emg_session.csv'
+filename = 'march_2_data/emg_legexten_set1_77kg.csv'
 
 try:
     df = pd.read_csv(filename)
@@ -38,3 +38,4 @@ plt.legend(loc='upper right')
 plt.tight_layout()
 plt.show()
 
+plt.savefig('march_2_data/emg_legexten_set1_77kg_graph.png')

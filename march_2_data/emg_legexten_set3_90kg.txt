@@ -1,0 +1,12 @@
+Sample rate from emg_legexten_set3_90kg.csv
+==================================================
+  Samples:        36,625
+  Duration:       30.201 s
+  Mean Δt:        0.8246 ms
+  Sample rate:    1212.67 Hz
+
+Interval statistics (ms):
+  Min:            0.0830
+  Max:            2.0642
+  Median:         0.6881
+  Std:            0.4909

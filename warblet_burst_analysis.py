@@ -207,7 +207,7 @@ def overview_plot(times: np.ndarray, signal: np.ndarray, bursts: List[Burst], ou
     for b in bursts:
         plt.axvspan(b.start - times[0], b.end - times[0], color="orange", alpha=0.25)
     plt.xlabel("Time (s)")
-    plt.ylabel("Amplitude")
+    plt.ylabel("Amplitude (ADC counts)")
     plt.title("Detected bursts")
     plt.tight_layout()
     plt.savefig(output_dir / "bursts_overview.png", dpi=150)

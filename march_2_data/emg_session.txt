@@ -1,0 +1,12 @@
+Sample rate from emg_session.csv
+==================================================
+  Samples:        7,223
+  Duration:       5.944 s
+  Mean Δt:        0.8231 ms
+  Sample rate:    1214.94 Hz
+
+Interval statistics (ms):
+  Min:            0.0823
+  Max:            2.1451
+  Median:         0.7000
+  Std:            0.6069

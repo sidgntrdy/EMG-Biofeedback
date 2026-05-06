@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """
-All-in-one warblet + Ricker CWT analysis for row_session.csv.
+All-in-one warblet + Ricker CWT analysis for EMG CSV.
 
 Workflow:
-1) Load row_session.csv (Timestamp, Clean_EMG expected).
+1) Load CSV (Timestamp, Clean_EMG expected).
 2) Detrend with rolling median and high-pass (20 Hz).
 3) Detect bursts (RMS/MAD, merge gaps).
 4) Full-signal plots: warblet scalogram + Ricker CWT.
 5) Per-burst plots: warblet scalogram + Ricker CWT; summary CSV.
 
 Usage:
-    python3 row_full_analysis.py
+    python3 row_full_analysis.py <input_csv> [--output-dir DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import math
 from pathlib import Path
 from typing import List
@@ -26,6 +27,64 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+
+activity_type = "leg_extension"
+
+# burst detection for leg extension activity
+def detect_bursts_envelope(
+    cleaned: np.ndarray,
+    times: np.ndarray,
+    fs: float,
+    rms_window_s: float = 0.3,
+    threshold_frac: float = 0.35,
+    min_gap_s: float = 0.5,
+    min_duration_s: float = 0.5,
+) -> List[Burst]:
+    """Detect bursts from local RMS of the high-pass cleaned signal.
+
+    During bursts the cleaned signal oscillates with large amplitude (high RMS);
+    during rest it is flat (low RMS).  Polarity-independent.
+    """
+    win = max(1, int(round(fs * rms_window_s)))
+    kernel = np.ones(win) / win
+    rms = np.sqrt(np.convolve(cleaned ** 2, kernel, mode="same"))
+
+    lo = float(np.percentile(rms, 10))
+    hi = float(np.percentile(rms, 90))
+    thresh = lo + threshold_frac * (hi - lo)
+    active = rms > thresh
+
+    intervals: list[tuple[int, int]] = []
+    start = None
+    for i, flag in enumerate(active):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            intervals.append((start, i - 1))
+            start = None
+    if start is not None:
+        intervals.append((start, active.size - 1))
+
+    merged: list[list[int]] = []
+    for s, e in intervals:
+        if not merged:
+            merged.append([s, e])
+            continue
+        if times[s] - times[merged[-1][1]] < min_gap_s:
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+
+    bursts: List[Burst] = []
+    for s, e in merged:
+        t0, t1 = float(times[s]), float(times[e])
+        if t1 - t0 < min_duration_s:
+            continue
+        seg = rms[s:e + 1]
+        peak_rel = int(np.argmax(seg))
+        bursts.append(Burst(start=t0, end=t1, peak_time=float(times[s + peak_rel]), peak_rms=float(seg[peak_rel])))
+
+    return bursts
 
 # -------------------- Basic signal prep -------------------- #
 def estimate_sampling_stats(times: np.ndarray) -> tuple[float, float]:
@@ -227,7 +286,7 @@ def plot_overview(times: np.ndarray, signal: np.ndarray, bursts: List[Burst], pa
     for b in bursts:
         plt.axvspan(b.start, b.end, color="orange", alpha=0.25)
     plt.xlabel("Time (s)")
-    plt.ylabel("Amplitude")
+    plt.ylabel("Amplitude (ADC counts)")
     plt.title("Detected bursts")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
@@ -236,10 +295,28 @@ def plot_overview(times: np.ndarray, signal: np.ndarray, bursts: List[Burst], pa
 
 # -------------------- Main -------------------- #
 def main() -> None:
-    src = Path("row_session.csv")
+    parser = argparse.ArgumentParser(description="Warblet + Ricker CWT analysis for EMG CSV (Timestamp, Clean_EMG).")
+    parser.add_argument("input_csv", type=Path, help="Path to input CSV file")
+    parser.add_argument(
+        "--output-dir", "-o",
+        type=Path,
+        default=None,
+        help="Output directory for plots and CSVs (default: <input_dir>/<input_stem>_output)",
+    )
+    args = parser.parse_args()
+    src = args.input_csv.resolve()
+    if not src.exists():
+        raise SystemExit(f"Input file not found: {src}")
+
+    if args.output_dir is not None:
+        out_dir = Path(args.output_dir).resolve()
+    else:
+        out_dir = src.parent / f"{src.stem}_output"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     df = pd.read_csv(src)
     if "Timestamp" not in df.columns or "Clean_EMG" not in df.columns:
-        raise KeyError("row_session.csv must contain Timestamp and Clean_EMG columns")
+        raise KeyError(f"{src.name} must contain Timestamp and Clean_EMG columns")
 
     times = df["Timestamp"].to_numpy(dtype=float)
     fs, _ = estimate_sampling_stats(times)
@@ -251,19 +328,27 @@ def main() -> None:
     df_out = df.copy()
     df_out["Timestamp"] = times
     df_out["Clean_HP"] = cleaned
-    cleaned_path = Path("row_session_hp.csv")
+    cleaned_path = out_dir / f"{src.stem}_hp.csv"
     df_out.to_csv(cleaned_path, index=False)
     print(f"Wrote cleaned data to {cleaned_path}")
-
-    out_dir = Path("row_full_outputs")
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     # Full-signal plots
     plot_warblet(times, cleaned - np.mean(cleaned), out_dir / "full_warblet.png", "Full-signal Warblet")
     plot_cwt(times, cleaned - np.mean(cleaned), out_dir / "full_cwt.png", "Full-signal CWT (Ricker)")
 
     # Burst detection
-    bursts = detect_bursts(cleaned - np.mean(cleaned), times, fs, rms_window_s=0.08, z_thresh=4.0, min_gap_s=0.25, min_duration_s=0.10)
+    if activity_type == "rowing":
+        bursts = detect_bursts(cleaned - np.mean(cleaned), times, fs, rms_window_s=0.08, z_thresh=4.0, min_gap_s=0.25, min_duration_s=0.10)
+    elif activity_type == "leg_extension":
+        bursts = detect_bursts_envelope(
+        cleaned, times, fs,
+        rms_window_s=0.15,
+        threshold_frac=0.35,
+        min_gap_s=0.4,
+        min_duration_s=0.5,
+    )
+    else:
+        raise ValueError(f"Invalid activity type: {activity_type}")
     if not bursts:
         print("No bursts detected; adjust thresholds.")
         return
